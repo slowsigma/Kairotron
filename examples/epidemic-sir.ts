@@ -1,4 +1,4 @@
-import { derived, every, model, pct, rate, transfer, when } from "../src/dsl/model.js";
+import { derived, every, model, pct, rate, transfer, when } from "kairotron";
 
 // Daily SIR epidemic. Standard infection/recovery flows, plus a recurring
 // vaccination campaign (every 7th day) that only runs while there are still

@@ -4,6 +4,32 @@
   "description": "Text-first REPL for discrete-time dynamical systems (stock-and-flow folds)",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/slowsigma/Kairotron.git"
+  },
+  "bugs": {
+    "url": "https://github.com/slowsigma/Kairotron/issues"
+  },
+  "homepage": "https://github.com/slowsigma/Kairotron#readme",
+  "keywords": [
+    "dynamical-systems",
+    "stock-and-flow",
+    "simulation",
+    "time-series",
+    "modeling",
+    "repl",
+    "dsl",
+    "typescript"
+  ],
+  "exports": {
+    ".": {
+      "types": "./bin/index.d.ts",
+      "import": "./bin/index.js",
+      "default": "./bin/index.js"
+    }
+  },
+  "types": "./bin/index.d.ts",
   "files": [
     "bin",
     "src",

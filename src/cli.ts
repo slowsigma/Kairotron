@@ -168,10 +168,19 @@ async function importModel(file: string): Promise<{ default?: Model }> {
 }
 
 async function loadModel(file: string): Promise<Model> {
-  const mod = (await importModel(file)) as { default?: Model };
-  const model = mod.default;
-  if (!model || typeof model !== "object" || !Array.isArray(model.rules)) {
-    console.error(`${file} must default-export a model (built with model({...}) from src/dsl/model.ts)`);
+  const mod = await importModel(file);
+  // tsx compiles a model file in a CommonJS project to exports.default, so
+  // Node's ESM interop hands us { default: model } nested one level deeper
+  // than a real ESM default export; walk the interop wrappers to find it.
+  const unwrap = (value: unknown): Model | undefined => {
+    if (!value || typeof value !== "object") return undefined;
+    if (Array.isArray((value as Record<string, unknown>).rules)) return value as Model;
+    if ("default" in value) return unwrap((value as Record<string, unknown>).default);
+    return undefined;
+  };
+  const model = unwrap(mod.default ?? mod);
+  if (!model) {
+    console.error(`${file} must default-export a model (built with model({...}) from "kairotron")`);
     process.exit(1);
   }
   return model;

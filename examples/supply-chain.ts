@@ -1,4 +1,4 @@
-import { derived, laggedDelta, model, transfer } from "../src/dsl/model.js";
+import { derived, laggedDelta, model, transfer } from "kairotron";
 
 // Weekly order-fulfillment pipeline with an information delay: the supplier
 // ships what actually sold *last week*, as known on two-week-old books —

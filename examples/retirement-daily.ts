@@ -1,4 +1,4 @@
-import { derived, flow, model, pct, rate } from "../src/dsl/model.js";
+import { derived, flow, model, pct, rate } from "kairotron";
 
 // What-if variant of retirement.ts that re-ticks the fold from monthly to
 // daily ticks (milestone 6: tick re-normalization), run with:

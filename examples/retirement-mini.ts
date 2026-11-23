@@ -1,5 +1,5 @@
-import { mini, miniDerived } from "../src/dsl/mini.js";
-import { model, pct } from "../src/dsl/model.js";
+import { mini, miniDerived } from "kairotron";
+import { model, pct } from "kairotron";
 
 // The same retirement cashflow as retirement.ts, written in the sugar (the
 // mini-notation analog): terse statements transpile to the exact same

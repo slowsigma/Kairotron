@@ -1,5 +1,5 @@
-import type { CalendarDate } from "../src/core/types.js";
-import { date, derived, flow, model, pct, when } from "../src/dsl/model.js";
+import type { CalendarDate } from "kairotron";
+import { date, derived, flow, model, pct, when } from "kairotron";
 
 // Date-gated retirement (milestone 7): the fold itself is an abstract monthly
 // stock-and-flow, but declaring horizon.basis = the account holder's birth

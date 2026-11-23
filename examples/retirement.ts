@@ -1,4 +1,4 @@
-import { derived, flow, model, pct } from "../src/dsl/model.js";
+import { derived, flow, model, pct } from "kairotron";
 
 // Monthly retirement savings fold: fixed contribution into a growing
 // pre-tax pot, cash sitting on a lower yield. 12 monthly ticks = 1 year.

@@ -1,4 +1,4 @@
-import { derived, flow, model, pct, transfer, stochastic, normal } from "../src/dsl/model.js";
+import { derived, flow, model, pct, transfer, stochastic, normal } from "kairotron";
 
 // Same-world what-if for retirement-mc.ts, run with:
 //   npx tsx src/cli.ts examples/retirement-mc.ts --mc 500 --seed 1 \

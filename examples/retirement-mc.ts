@@ -1,4 +1,4 @@
-import { derived, flow, model, pct, stochastic, normal } from "../src/dsl/model.js";
+import { derived, flow, model, pct, stochastic, normal } from "kairotron";
 
 // Monte Carlo version of the retirement exemplar: the same monthly fold, but
 // growth is a random sequence — 7%/year expected with 15%/year volatility.

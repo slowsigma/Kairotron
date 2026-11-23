@@ -1,4 +1,4 @@
-import { derived, flow, model, pct, rate } from "../src/dsl/model.js";
+import { derived, flow, model, pct, rate } from "kairotron";
 
 // Reservoir in ML (megalitres), daily ticks. Rates are declared in monthly
 // terms and normalized to the daily tick by the engine (2160 ML/year in,

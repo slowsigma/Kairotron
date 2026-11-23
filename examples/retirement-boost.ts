@@ -1,4 +1,4 @@
-import { derived, flow, model, pct } from "../src/dsl/model.js";
+import { derived, flow, model, pct } from "kairotron";
 
 // What-if variant of retirement.ts, run with:
 //   npx tsx src/cli.ts examples/retirement.ts --fork-at 6 \
