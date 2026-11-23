@@ -52,15 +52,19 @@ features:
 ## Try it in one command
 
 ```bash
-npm install
-npx tsx src/cli.ts examples/retirement.ts --flows
+npm install kairotron
+npx kairotron my-model.ts --flows
 ```
 
 A snapshot per tick, and with `--flows` the rule (and source line) behind every
-delta. The [browser REPL](/guide/browser-repl) adds the editor, the stacked
-timeline chart, the scrubber, and live code highlighting:
+delta. A model file is plain TypeScript default-exporting a `model({...})` —
+see the [examples](https://github.com/slowsigma/Kairotron/tree/main/examples).
+The [browser REPL](/guide/browser-repl) adds the editor, the stacked
+timeline chart, the scrubber, and live code highlighting; it ships with the
+repo:
 
 ```bash
+git clone https://github.com/slowsigma/Kairotron && cd Kairotron && npm install
 npm run dev
 ```
 

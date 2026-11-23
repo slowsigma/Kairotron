@@ -108,6 +108,16 @@ Companion research: `docs/Concept-Search.md` (domain math),
   `--editor-w` on `<main>`, persisted in `localStorage` under
   `kairotron.split.v1`); its keyboard arrows stop propagation so they never
   move the playhead.
+- Publishing: the engine ships to the public npm registry as `kairotron`.
+  `exports`/`types` point at `bin/` (the gitignored `tsc -p tsconfig.bin.json`
+  build: JS + `.d.ts` + declaration maps); the tarball ships `bin/`, `src/`
+  (the maps resolve against it), `examples/`, README, LICENSE.
+  `prepublishOnly` gates every publish on typecheck + the full suite +
+  `build:bin`. Release flow: `npm version <bump>` → `npm publish` → push the
+  tag → optional `gh release create`. The `"kairotron"` import specifier must
+  keep resolving both inside the repo (tsconfig paths → `src/index.ts`) and
+  for consumers (the exports map) — examples and `ts run` doc blocks rely on
+  it.
 - Docs site (milestone 9) lives in `docs/` as VitePress (devDependency; the
   design notes `plan.md`/`Concept-Search.md`/`time-varying-values.md` are
   `srcExclude`d from the build). ` ```ts run ` blocks are executable tests —

@@ -6,30 +6,24 @@ are all thin shells over the same exports; you can be too.
 
 ## Import
 
-The package isn't published to the npm registry — the intended flow is to
-clone the repo and run your code inside it (or reference the clone as a
-path/git dependency of yours):
-
 ```bash
-git clone <your-kairotron-remote> && cd kairotron && npm install
+npm install kairotron
 ```
 
 ```ts
 // everything: types, fold, units, calendar, DSL, sugar, formatters
 import { model, flow, run, formatTable } from "kairotron";
-
-// or module by module, relative to the clone:
-import { fork, run as runFold } from "../src/core/fold.js";
 ```
 
-`"kairotron"` is the repo's `tsconfig.json` `paths` alias for `src/index.ts`;
-`tsx` resolves it for any program run inside the clone — that is how the
-docs' runnable examples execute. In an outside project, point the alias at
-the clone the same way:
+The published package is ESM-only (Node 22.12+) and ships its own `.d.ts`
+files: the `exports` map points at the compiled `bin/` output, so any Node
+project can import it directly — no aliases, loaders, or bundlers required.
 
-```json
-"paths": { "kairotron": ["/path/to/kairotron/src/index.ts"] }
-```
+Developing *against the repo* — a fork, or this site's own examples — uses
+the same specifier: inside a clone, `"kairotron"` resolves through
+`tsconfig.json`'s `paths` alias for `src/index.ts` (that is how the runnable
+examples here execute), and module-by-module imports such as
+`import { fork } from "../src/core/fold.js"` work relative to the checkout.
 
 ## Core shapes
 

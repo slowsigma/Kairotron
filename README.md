@@ -4,6 +4,9 @@
 
 # Kairotron
 
+[![npm version](https://img.shields.io/npm/v/kairotron.svg)](https://www.npmjs.com/package/kairotron)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 A text-first playground for **discrete-time dynamical systems** — the stock-and-flow
 tradition of TidalCycles and Strudel, applied to numbers instead of sound.
 
@@ -18,6 +21,21 @@ domain-specific is hardcoded in the engine.
 > shows you *which line of code* moved each stock at each tick.
 
 ## Quick start
+
+On npm as [`kairotron`](https://www.npmjs.com/package/kairotron): a CLI and a
+pure ESM library (Node 22.12+, types included). A model file is plain
+TypeScript that default-exports a `model({...})`:
+
+```bash
+npm install -g kairotron
+kairotron my-model.ts --flows
+
+# library use:  npm install kairotron
+#   import { model, flow, pct, run } from "kairotron";
+```
+
+The examples below run from a repo checkout — where the example models, the
+browser REPL, and the test suite live:
 
 ```bash
 git clone https://github.com/slowsigma/Kairotron && cd Kairotron
@@ -36,7 +54,7 @@ npx tsx src/cli.ts examples/retirement-mc.ts --mc 500 --seed 1
 # Browser REPL: live editor + timeline chart + scrubber + code highlighting
 npm run dev        # serves web/ at http://localhost:5173 (docs under /docs)
 
-# Tests (293, incl. numeric verification against hand-rolled loops)
+# Tests (294, incl. numeric verification against hand-rolled loops)
 npm test
 ```
 
@@ -46,7 +64,7 @@ Monthly retirement cashflow — a growing pre-tax pot, cash on a lower yield
 ([full source](examples/retirement.ts)):
 
 ```ts
-import { derived, flow, model, pct } from "./src/dsl/model.js";
+import { derived, flow, model, pct } from "kairotron";
 
 export default model({
   horizon: { start: 0, end: 12, unit: "month" },

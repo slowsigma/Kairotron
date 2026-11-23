@@ -151,3 +151,24 @@ This site is VitePress in `docs/` (`npm run docs:dev`; config in
   deterministic (fixed seeds).
 - **CI** (`.github/workflows/ci.yml`) runs typecheck, the vitest suite, and
   `docs:check` on every push/PR.
+
+## Releasing
+
+The engine, CLI, and examples ship to the public npm registry as
+[`kairotron`](https://www.npmjs.com/package/kairotron):
+
+```bash
+npm version patch          # or minor/major — commits and tags vX.Y.Z
+npm publish                # prepublishOnly gates on typecheck + suite + build:bin
+git push && git push --tags
+gh release create vX.Y.Z --generate-notes   # optional GitHub release page
+```
+
+- `prepublishOnly` runs the typecheck, the full vitest suite, and
+  `build:bin`; anything red aborts the publish.
+- The tarball ships `bin/` (the `tsconfig.bin.json` tsc build: JS, `.d.ts`,
+  declaration maps), `src/` (the maps resolve against it), `examples/`,
+  README, and LICENSE. The `exports`/`types` fields point into `bin/`.
+- Publishing requires 2FA on the npm account (or a bypass-2FA granular
+  token). The registry may take a few minutes to process a publish and flip
+  `latest` — new package names briefly show a `0.0.0-stage` placeholder.

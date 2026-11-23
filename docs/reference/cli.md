@@ -25,7 +25,17 @@ units: second, minute, hour, day, week, month, quarter, year
 
 ## Running it
 
-From a checkout:
+From the published package:
+
+```bash
+npm install -g kairotron
+kairotron my-model.ts
+
+# or without installing anything:
+npx kairotron my-model.ts
+```
+
+From a checkout, the same CLI runs straight from source:
 
 ```bash
 npx tsx src/cli.ts examples/retirement.ts
@@ -33,9 +43,8 @@ npx tsx src/cli.ts examples/retirement.ts
 npm run run -- examples/retirement.ts
 ```
 
-The `kairotron` bin entry (`bin/cli.js`) is the same CLI compiled with
-`npm run build:bin`; a packaged install (`npm pack` / a future npm publish)
-would register it as an executable.
+The `kairotron` bin entry (`bin/cli.js`) is this CLI compiled with
+`npm run build:bin` — the same source, not a second implementation.
 
 ## Model files
 

@@ -13,8 +13,14 @@ in CI, so it cannot drift from the engine.
 
 ## Install
 
+The engine and CLI are published to npm — `npm install kairotron` gives you
+the library (`import { model, run } from "kairotron"`) and the `kairotron`
+binary for running your own model files. This tutorial works from a full
+checkout instead, so the example models, the browser REPL, and the test suite
+are all in reach:
+
 ```bash
-git clone <your-kairotron-remote> && cd kairotron
+git clone https://github.com/slowsigma/Kairotron && cd Kairotron
 npm install
 npm test        # the full suite; every example model is verified tick-by-tick
 ```
