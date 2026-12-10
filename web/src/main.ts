@@ -90,6 +90,7 @@ interface AppState {
   playhead: number;
   hidden: Set<string>;
   tab: "inspector" | "table";
+  chartView: "stocks" | "derived";
   mode: ChartMode;
   hoverRule: string | undefined;
 }
@@ -109,6 +110,7 @@ const state: AppState = {
   playhead: 0,
   hidden: new Set(),
   tab: "inspector",
+  chartView: "stocks",
   mode: "stacked",
   hoverRule: undefined,
 };
@@ -179,11 +181,6 @@ function xLabelFor(c: BranchRec): XLabel | undefined {
   };
 }
 
-function snapDate(snap: Snapshot): string {
-  if (snap.basis === undefined) return "";
-  return ` · ${formatCalDate(tickToMs(snap.t, snap.unit, snap.basis, snap.convention ?? DEFAULT_DAY_COUNT))}`;
-}
-
 function highlightLines(): Set<number> {
   const snap = currentSnap();
   const lines = new Set<number>();
@@ -210,8 +207,21 @@ function renderView(): void {
     return;
   }
   const ghost = ghostOf();
-  const stocks = renderStocks(stocksSvg, c.history, state.playhead, state.mode, state.hidden, ghost, xLabel);
   const derived = renderDerived(derivedSvg, c.history, state.playhead, state.hidden, ghost, xLabel);
+  // Chart tabs share one surface: the stocks view keeps the tall pane, the
+  // derived view reuses the same pane with the stocks SVG hidden.
+  const stocksView = state.chartView === "stocks";
+  // Hide the stocks *view wrapper*, never #chart-pane itself — the tab row
+  // lives there and must stay visible on both tabs.
+  $("stocks-view").style.display = stocksView ? "" : "none";
+  $("derived-pane").hidden = stocksView;
+  const stocks = stocksView
+    ? renderStocks(stocksSvg, c.history, state.playhead, state.mode, state.hidden, ghost, xLabel)
+    : [];
+  renderLegend($("stocks-legend"), stocks);
+  renderLegend($("derived-legend"), derived);
+  // The Derived tab greys out while the model derives nothing at all.
+  $("chart-tab-derived").classList.toggle("dim", derived.length === 0);
   const diffPane = $("diff-pane");
   if (c.forkT !== undefined && diffable()) {
     diffPane.hidden = false;
@@ -220,12 +230,6 @@ function renderView(): void {
     diffPane.hidden = true;
     diffSvg.innerHTML = "";
   }
-  renderLegend($("stocks-legend"), stocks);
-  renderLegend($("derived-legend"), derived);
-  const snap = currentSnap();
-  $("playhead-label").textContent =
-    `t=${state.playhead} · ${c.horizon.unit}` +
-    (snap ? `${snapDate(snap)} · ${stockValues()}` : "");
   editor.setHighlights(highlightLines());
 
   if (state.tab === "inspector") {
@@ -249,10 +253,6 @@ function renderView(): void {
 // deltas are a single-path notion — the inspector shows the tick's
 // distribution instead.
 
-function medLabelOf(labels: readonly string[]): string {
-  return labels.includes("p50") ? "p50" : labels[Math.floor(labels.length / 2)]!;
-}
-
 function rowAtT(summary: PercentileSummary, t: number): PercentileRow {
   let row = summary.rows[0]!;
   for (const r of summary.rows) {
@@ -265,53 +265,40 @@ function rowAtT(summary: PercentileSummary, t: number): PercentileRow {
 function renderMonteCarloView(c: BranchRec, xLabel?: XLabel): void {
   const mc = c.mc!;
   const summary = c.summary!;
-  const stocks = renderBands(stocksSvg, summary, state.playhead, state.hidden, {
-    kind: "stocks",
-    h: 280,
-    forkT: c.forkT,
-    xLabel,
-  });
+  // Same chart tabs as the plain view: stocks bands on the tall pane,
+  // derived per-series bands on the derived pane.
+  const stocksView = state.chartView === "stocks";
+  // Same rule as the plain view: hide the stocks view wrapper only.
+  $("stocks-view").style.display = stocksView ? "" : "none";
+  $("derived-pane").hidden = stocksView;
+  const stocks = stocksView
+    ? renderBands(stocksSvg, summary, state.playhead, state.hidden, {
+        kind: "stocks",
+        h: 280,
+        forkT: c.forkT,
+        xLabel,
+      })
+    : [];
   const derived = renderBands(derivedSvg, summary, state.playhead, state.hidden, {
     kind: "derived",
-    h: 150,
+    h: 280,
     perSeries: true,
     title: "mc derived ~",
     forkT: c.forkT,
     xLabel,
   });
-  // Same restore path as the plain pane: hidden only while this run derives
-  // nothing at all.
-  const derivedPane = $("derived-pane");
-  derivedPane.style.display = derived.length === 0 ? "none" : "";
+  // The Derived tab greys out only while this run derives nothing at all.
+  $("chart-tab-derived").classList.toggle("dim", derived.length === 0);
   $("diff-pane").hidden = true;
   renderLegend($("stocks-legend"), stocks);
   renderLegend($("derived-legend"), derived);
-  const row = rowAtT(summary, state.playhead);
-  const when =
-    row.basis === undefined
-      ? ""
-      : ` · ${formatCalDate(tickToMs(row.t, row.unit, row.basis, row.convention ?? DEFAULT_DAY_COUNT))}`;
-  const med = medLabelOf(summary.labels);
-  const values = Object.entries(row.stocks)
-    .map(([n, s]) => `${n}=${fmtNum(s[med] ?? 0)}`)
-    .join("  ");
-  $("playhead-label").textContent =
-    `t=${state.playhead} · ${c.horizon.unit}${when} · mc ${mc.paths} paths · seed ${mc.seed} · ${med} ${values}`;
   editor.setHighlights(new Set());
 
   if (state.tab === "inspector") {
-    renderPercentileInspector(tabBody, row, stockColors(), c.horizon.unit, summary.labels, mc.paths, mc.seed);
+    renderPercentileInspector(tabBody, rowAtT(summary, state.playhead), stockColors(), c.horizon.unit, summary.labels, mc.paths, mc.seed);
   } else if (!tabBody.querySelector("pre")) {
     tabBody.innerHTML = `<pre class="raw">${escapeHtml(formatPercentileTable(summary))}</pre>`;
   }
-}
-
-function stockValues(): string {
-  const snap = currentSnap();
-  if (!snap) return "";
-  return Object.entries(snap.stocks)
-    .map(([n, v]) => `${n}=${fmtNum(v)}`)
-    .join("  ");
 }
 
 function renderLegend(root: HTMLElement, entries: { name: string; color: string; value: number }[]): void {
@@ -1047,7 +1034,7 @@ const attachScrub = (svg: SVGSVGElement): void => {
   });
 };
 attachScrub(stocksSvg);
-attachScrub(derivedSvg);
+attachScrub(derivedSvg); // both chart tabs scrub the same timeline
 
 $("h-unit").addEventListener("change", () => {
   if (cur().history.length) runNow();
@@ -1060,6 +1047,17 @@ $("h-convention").addEventListener("change", () => {
 $("chart-mode").addEventListener("change", () => {
   state.mode = ($("chart-mode") as unknown as HTMLSelectElement).value as ChartMode;
   renderView();
+});
+
+// Chart tabs: Stocks and Derived share one surface; the playhead, ghost, and
+// scrub handling are identical, so this only flips which SVG is visible.
+document.querySelectorAll<HTMLButtonElement>("#chart-tabs button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#chart-tabs button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.chartView = btn.dataset.view as AppState["chartView"];
+    renderView();
+  });
 });
 
 document.querySelectorAll<HTMLButtonElement>("#tabs button").forEach((btn) => {

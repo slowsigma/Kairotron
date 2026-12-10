@@ -52,7 +52,6 @@ describe("Monte Carlo in the browser REPL (jsdom)", () => {
     expect(stocks).toContain('fill-opacity="0.15"'); // p10–p90 outer band
     expect(stocks).toContain('fill-opacity="0.25"'); // p25–p75 inner band
     expect(stocks).toContain("stroke-width=\"1.8\""); // median line
-    expect(el("#playhead-label").textContent).toContain("mc 24 paths · seed 7");
     // the derived pane also runs on bands (per-curve scale)
     expect(el("#derived-chart").innerHTML).toContain('fill-opacity="0.15"');
     // legend identity is unchanged — names still toggle

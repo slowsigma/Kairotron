@@ -185,7 +185,15 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 .pane { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
 #stocks-chart { width: 100%; height: 240px; display: block; cursor: crosshair; }
-#derived-chart { width: 100%; height: 120px; display: block; cursor: crosshair; }
+#derived-chart { width: 100%; height: 240px; display: block; cursor: crosshair; }
+#diff-chart { width: 100%; height: 120px; display: block; }
+
+/* Chart tabs (Stocks / Derived) — same look as the inspector/table tabs */
+.tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.tabs button { padding: 1px 10px; font-size: 12px; }
+.tabs button.active { color: var(--accent); border-color: var(--accent); }
+.tabs button.dim { color: var(--dim); border-style: dashed; }
+.tabs button.dim.active { color: var(--accent); border-style: solid; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 2px 4px 0; font-size: 12px; }
 .legend .item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--text); }
@@ -201,11 +209,12 @@ svg .fork { stroke: #c39bf5; stroke-dasharray: 5 4; stroke-width: 1.2; }
 
 #scrub { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
 #slider { flex: 1; accent-color: var(--accent); }
-#playhead-label { font-family: var(--mono); font-size: 12px; color: var(--dim); min-width: 16ch; }
 
 #lower { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #tabs { display: flex; gap: 4px; }
 #tabs button.active { color: var(--accent); border-color: var(--accent); }
+/* the inspector/table tabs match the chart tabs' compact look */
+#tabs button { padding: 1px 10px; font-size: 12px; }
 #tab-body {
   flex: 1;
   min-height: 0;

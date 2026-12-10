@@ -133,7 +133,7 @@ function ghostLines(
         return v === undefined ? [] : [`${xFor(s.t, t0, tN)},${yOf(v)}`];
       });
       if (pts.length < 2) return "";
-      return `<polyline fill="none" stroke="${colorOf(colorIndex(n))}" stroke-width="1.2" stroke-opacity="0.4" stroke-dasharray="4 3" points="${pts.join("L")}"/>`;
+      return `<polyline fill="none" stroke="${colorOf(colorIndex(n))}" stroke-width="1.2" stroke-opacity="0.4" stroke-dasharray="4 3" points="${pts.join(" ")}"/>`;
     })
     .join("");
 }
@@ -250,7 +250,7 @@ export function renderStocks(
     const yOf = (v: number) => PT + (1 - (v - min) / (max - min)) * (h - PT - PB);
     for (let j = 0; j < names.length; j++) {
       const color = colorOf(all.indexOf(names[j]!));
-      const pts = history.map((s, i) => `${xFor(s.t, t0, tN)},${yOf(series[j][i])}`).join("L");
+      const pts = history.map((s, i) => `${xFor(s.t, t0, tN)},${yOf(series[j][i])}`).join(" ");
       areas.push(`<polyline fill="none" stroke="${color}" stroke-width="1.8" points="${pts}"/>`);
     }
     const zero = min < 0 && max > 0 ? `<line class="zero" x1="${PL}" y1="${yOf(0)}" x2="${W - PR}" y2="${yOf(0)}"/>` : "";
@@ -271,17 +271,17 @@ export function renderDerived(
   ghost?: Ghost,
   xLabel?: XLabel,
 ): LegendEntry[] {
-  const h = 150;
+  // Matches the SVG's viewBox (900x280) so the drawing fills the pane.
+  const h = 280;
   if (history.length === 0) {
     svg.innerHTML = "";
     return [];
   }
   const names = derivedNamesOf(history);
   const visible = names.filter((n) => !hidden.has(n));
-  // Hide the pane when the model derives nothing — and restore it when a run
-  // re-introduces derived values (a bare `display:none` had no way back).
-  const pane = document.getElementById("derived-pane");
-  if (pane) pane.style.display = names.length === 0 ? "none" : "";
+  // Pane visibility is the chart tabs' job now (main.ts); this only reports
+  // whether anything was drawn so the Derived tab can grey itself out when
+  // the model derives nothing.
   const { t0, tN } = visibleSpan(history, ghost);
   const paths: string[] = [];
   if (visible.length > 0) {
@@ -306,14 +306,18 @@ export function renderDerived(
       }
       if (min === max) max = min + 1;
       const yOf = (v: number) => PT + (1 - (v - min) / (max - min)) * (h - PT - PB) + 4;
-      const pts = history.map((s, i) => `${xFor(s.t, t0, tN)},${yOf(vals[i])}`).join("L");
+      const pts = history.map((s, i) => `${xFor(s.t, t0, tN)},${yOf(vals[i])}`).join(" ");
       const color = colorOf(names.indexOf(n));
-      paths.push(`<polyline fill="none" stroke="${color}" stroke-width="1.6" stroke-dasharray="5 3" points="${pts}"/>`);
+      // non-scaling-stroke: the pane's viewBox stretches non-uniformly
+      // (preserveAspectRatio="none"), which would otherwise shrink the
+      // 1.6-unit stroke to a sub-pixel hairline on wide/short windows.
+      // Dash lengths stay in user units — a 5 3 pattern reads fine at pane scale.
+      paths.push(`<polyline fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-dasharray="5 3" points="${pts}"/>`);
       // the trunk's continuation of this derivation, on the same per-curve scale
       if (ghostAfter.length >= 2) {
-        const gpts = ghostAfter.map((s) => `${xFor(s.t, t0, tN)},${yOf(s.derived[n]!)}`).join("L");
+        const gpts = ghostAfter.map((s) => `${xFor(s.t, t0, tN)},${yOf(s.derived[n]!)}`).join(" ");
         paths.push(
-          `<polyline fill="none" stroke="${color}" stroke-width="1.1" stroke-opacity="0.35" stroke-dasharray="3 3" points="${gpts}"/>`,
+          `<polyline fill="none" stroke="${color}" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-opacity="0.35" stroke-dasharray="3 3" points="${gpts}"/>`,
         );
       }
     });
@@ -321,7 +325,6 @@ export function renderDerived(
   const rx = W - PR - (xLabel ? 66 : 20);
   svg.innerHTML =
     `<line class="grid" x1="${PL}" y1="${PT}" x2="${W - PR}" y2="${PT}"/>` +
-    `<text x="4" y="${PT + 8}">derived ~</text>` +
     `<text x="${rx}" y="${h - 6}">${xLabel ? xLabel(tN) : tN}</text>` +
     `<text x="${PL}" y="${h - 6}">${xLabel ? xLabel(t0) : t0}</text>` +
     paths.join("") +
@@ -378,7 +381,7 @@ export function renderDiff(
     lines.push(
       `<polyline fill="none" stroke="${colorOf(all.indexOf(n))}" stroke-width="1.6" points="${pts
         .map((p) => `${xFor(p.t, t0, tN)},${yOf(p.d)}`)
-        .join("L")}"/>`,
+        .join(" ")}"/>`,
     );
   }
   const rx = W - PR - (xLabel ? 66 : 20);
@@ -486,7 +489,7 @@ export function renderBands(
     if (med.length < 2) return "";
     // Median points are a subset of the tick series; pair them by value
     // order — every present percentile is present here, so t and med line up.
-    const pts = med.map((v, i) => `${xFor(t[Math.min(i, t.length - 1)]!, t0, tN)},${yOf(v)}`).join("L");
+    const pts = med.map((v, i) => `${xFor(t[Math.min(i, t.length - 1)]!, t0, tN)},${yOf(v)}`).join(" ");
     return `<polyline fill="none" stroke="${color}" stroke-width="1.8" points="${pts}"/>`;
   };
 

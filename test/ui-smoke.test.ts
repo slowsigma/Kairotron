@@ -27,9 +27,8 @@ describe("browser REPL end to end (jsdom)", () => {
     expect((doc().querySelector("#editor textarea") as HTMLTextAreaElement).value).toContain("model({");
   });
 
-  it("displays the declared basis: playhead, inspector header, and calendar axis", () => {
+  it("displays the declared basis: inspector header and calendar axis", () => {
     // the sample anchors tick 0 to 2026-01-01 (actual/365)
-    expect(el("#playhead-label").textContent).toContain("2026-01-01");
     expect(el("#tab-body").textContent).toContain("t = 0 (year ticks) · 2026-01-01");
     expect(el("#stocks-chart").innerHTML).toContain("2026-01-01");
     expect(el("#derived-chart").innerHTML).toContain("2066-01-01");
@@ -48,9 +47,9 @@ describe("browser REPL end to end (jsdom)", () => {
     const slider = doc().querySelector("#slider") as HTMLInputElement;
     slider.value = "1";
     slider.dispatchEvent(new dom.window.Event("input"));
-    expect(el("#playhead-label").textContent).toContain("t=1");
+    expect(el("#tab-body").textContent).toContain("t = 1 (year ticks)");
     // one yearly tick from the 2026 basis is the 2027 civil year
-    expect(el("#playhead-label").textContent).toContain("2027-01-01");
+    expect(el("#tab-body").textContent).toContain("2027-01-01");
     expect(all("#tab-body tr.delta").length).toBe(6); // 4 flows + 2 sides of the transfer
     const lit = all("#editor .mirror .ln.hl").map((l) => l.textContent ?? "");
     for (const rule of ["contribution", "growth", "salary divert", "interest", "annual top-up"]) {
@@ -60,10 +59,10 @@ describe("browser REPL end to end (jsdom)", () => {
 
   it("arrow keys walk the playhead", () => {
     dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight" }));
-    expect(el("#playhead-label").textContent).toContain("t=2");
+    expect(el("#tab-body").textContent).toContain("t = 2 (year ticks)");
     dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft" }));
     dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft" }));
-    expect(el("#playhead-label").textContent).toContain("t=0");
+    expect(el("#tab-body").textContent).toContain("t = 0 (year ticks)");
   });
 
   it("legend clicks toggle series visibility", () => {
@@ -129,7 +128,7 @@ describe("browser REPL end to end (jsdom)", () => {
     expect(el("#diff-pane").hidden).toBe(true);
   });
 
-  it("hides the derived pane without derivations and restores it when they come back", () => {
+  it("dims the Derived tab without derivations and restores it when they come back", () => {
     const ta = doc().querySelector("#editor textarea") as HTMLTextAreaElement;
     const withDerived = ta.value;
     // strip the derived block (the miniDerived template is the whole value;
@@ -137,15 +136,51 @@ describe("browser REPL end to end (jsdom)", () => {
     ta.value = withDerived.replace(/derived:\s*miniDerived\(`[^`]*`\)/, "derived: []");
     el("#run").click();
     expect(el("#status").textContent).toContain("ok —");
-    expect((el("#derived-pane") as HTMLElement).style.display).toBe("none");
-    // re-add one: a bare display:none had no restore path, the pane stayed gone
+    // the tab stays clickable but greys out while nothing derives
+    expect(el("#chart-tab-derived").className).toContain("dim");
+    // re-add one: the dim flag clears on the next render
     ta.value = ta.value.replace(
       "derived: [],",
       'derived: [\n    derived("back", (c) => c.stocks.preTax * 0.9)\n  ],',
     );
     el("#run").click();
     expect(el("#status").textContent).toContain("ok —");
+    expect(el("#chart-tab-derived").className).not.toContain("dim");
+    // switch to the Derived view: the curves render on the shared pane
+    el("#chart-tab-derived").click();
+    expect(el("#derived-pane").hidden).toBe(false);
+    // regression: the derived view is a sibling of #stocks-view *inside*
+    // #chart-pane, so the tabs and the chart stay one panel (they used to be
+    // separate .pane boxes once Derived was selected)
+    expect(el("#chart-pane").contains(el("#derived-pane"))).toBe(true);
     expect(el("#derived-chart").innerHTML).toContain("<polyline");
+    // the stray "derived ~" corner label is gone; the tab row identifies the view
+    expect(el("#derived-chart").innerHTML).not.toContain("derived ~");
+    expect(el("#stocks-view").style.display).toBe("none");
+    // regression: the tab row lives in #chart-pane and must survive the
+    // switch — hiding it was the "all tabs disappear" bug
+    expect(el("#chart-pane").hidden).toBe(false);
+    expect(el("#chart-tab-stocks").hidden).toBe(false);
+    expect(el("#chart-tab-derived").hidden).toBe(false);
+    // the curves fill the pane: the drawn y-range must span the full
+    // 280-unit viewBox, not the legacy 150-unit top slice
+    const ys = (el("#derived-chart").innerHTML.match(/points="([^"]+)"/) ?? ["", ""])[1]
+      .split(/\s+/)
+      .map((pt) => Number.parseFloat(pt.split(",")[1]!))
+      .filter((n) => Number.isFinite(n));
+    expect(ys.length).toBeGreaterThan(0);
+    // regression: polyline points are a comma-wsp list of coordinate pairs —
+    // path commands ("L") belong in a <path> d attribute and make the browser
+    // discard the whole points list (the "Derived tab draws nothing" bug)
+    expect((el("#derived-chart").innerHTML.match(/points="([^"]+)"/) ?? ["", ""])[1]).not.toMatch(/[A-Za-z]/);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(20); // near the pane top
+    expect(Math.max(...ys)).toBeGreaterThanOrEqual(255); // near the pane bottom
+    // regression: strokes survive the non-uniform viewBox stretch
+    expect(el("#derived-chart").innerHTML).toContain('vector-effect="non-scaling-stroke"');
+    // and back
+    el("#chart-tab-stocks").click();
+    expect(el("#derived-pane").hidden).toBe(true);
+    expect(el("#stocks-view").style.display).not.toBe("none");
   });
 
   it("escapes quotes and markup from user-controlled names in the legend", () => {
@@ -156,6 +191,8 @@ describe("browser REPL end to end (jsdom)", () => {
     );
     el("#run").click();
     expect(el("#status").textContent).toContain("ok —");
+    // the derived legend lives on the Derived tab; switch to it first
+    el("#chart-tab-derived").click();
     const legend = el("#derived-legend");
     expect(legend.querySelector("b")).toBeNull(); // no injected element
     expect(legend.innerHTML).toContain("&quot;");
@@ -165,14 +202,14 @@ describe("browser REPL end to end (jsdom)", () => {
   it("the splitter resizes the panes, keeps its arrows off the playhead, and resets", () => {
     const main = el("main");
     const split = el("#splitter");
-    const playhead = el("#playhead-label").textContent;
+    const playhead = (doc().querySelector("#slider") as HTMLInputElement).value;
 
     split.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight" }));
     // jsdom has no layout (clientWidth 0), so the clamp pins the column to its
     // minimum — what's under test is that the splitter now owns an explicit width
     expect(main.style.getPropertyValue("--editor-w")).toBe("320px");
     // and the splitter consumed the arrow — the playhead must not have moved
-    expect(el("#playhead-label").textContent).toBe(playhead);
+    expect((doc().querySelector("#slider") as HTMLInputElement).value).toBe(playhead);
 
     split.dispatchEvent(new dom.window.MouseEvent("dblclick", { bubbles: true }));
     expect(main.style.getPropertyValue("--editor-w")).toBe("");
@@ -243,7 +280,7 @@ describe("stocks chart stacking semantics", () => {
       (inner.match(
         new RegExp(`<polyline fill="none" stroke="${color}"[^>]*points="([^"]+)"`),
       )?.[1] ?? "")
-        .split("L")
+        .split(/\s+/)
         .map((pt) => Number.parseFloat(pt.split(",")[1]!));
     for (const y of ysOf("#8ab4ff")) expect(y).toBeCloseTo(176.66666666666666, 6);
     for (const y of ysOf("#ffab70")) expect(y).toBeCloseTo(10, 6);

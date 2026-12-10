@@ -43,8 +43,8 @@ describe("shareable model URL (jsdom)", () => {
     expect((doc().querySelector("#editor textarea") as HTMLTextAreaElement).value).toContain("rate(4200");
     expect((doc().querySelector("#h-unit") as HTMLSelectElement).value).toBe("month");
     // 40 auto years re-ticked to months: the 120th monthly tick, dated from the basis
-    expect(el("#playhead-label").textContent).toContain("t=120 · month");
-    expect(el("#playhead-label").textContent).toContain("2036-01-01");
+    expect(el("#tab-body").textContent).toContain("t = 120 (month ticks)");
+    expect(el("#tab-body").textContent).toContain("2036-01-01");
     expect(el("#stocks-chart").innerHTML).toContain("<path");
   });
 

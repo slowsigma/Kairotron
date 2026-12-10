@@ -18,14 +18,13 @@ needed.
 ┌ toolbar ── ▶ Run  ⑂ Fork  start end unit convention mc-paths mc-seed stocks … scenario 💾 ✕ Share CSV JSON ─┐
 │ branchbar   [ main ] [ b1@6 × ] [ b2@12 × ]                                                                │
 ├───────────────┬─────────────────────────────────────────────────────────────┤
-│ editor        │  stocks chart (stacked areas / lines) + legend              │
-│ (highlights)  │  Δ pane (branch − trunk, branches only)                     │
-│               │  derived chart (~ curves / percentile bands)                │
+│ editor        │  [ stocks │ derived ]  ← chart tabs                         │
+│ (highlights)  │  chart pane (stacked areas / lines, or ~ curves / bands)    │
+│               │  Δ pane (branch − trunk, branches only)                     │
 │               ├─────────────────────────────────────────────────────────────┤
+│               │  playhead slider                                            │
 │               │  inspector │ table          ← tabs                         │
-├───────────────┴─────────────────────────────────────────────────────────────┤
-│ playhead slider · t=42 · month · 2048-07-15 · preTax=… cash=…  · status    │
-└──────────────────────────────────────────────────────────────────────────────┘
+└───────────────┴─────────────────────────────────────────────────────────────┘
 ```
 
 ## Running and scrubbing
@@ -33,10 +32,12 @@ needed.
 - **▶ Run** (or **Ctrl/Cmd+Enter** in the editor) compiles the buffer, folds
   it, and re-renders everything. The status bar reports
   `ok — N ticks · Xms` or the fold error in red — nothing else clears.
-- **Scrub** with the slider, by dragging directly on either chart, or with
+- **Scrub** with the slider, by dragging directly on the chart, or with
   **←**/**→** (one tick at a time, when focus isn't in a text field).
   The playhead never moves the fold — all views read the committed
-  snapshot array.
+  snapshot array. Where am I? The **Inspector tab**: it names the tick,
+  the tick unit, the civil date when a basis is declared, and the state
+  vector — nothing else repeats them.
 - **Tab** in the editor inserts two spaces; the transparent textarea sits over
   a syntax-free mirror `<pre>` that carries the highlight backgrounds.
 - **Resize** the panes by dragging the vertical handle between the editor and
@@ -69,14 +70,23 @@ instead.
 
 ## Charts, legends, and the table
 
-- **Stocks pane** — stacked areas (or lines) over the horizon; in Monte Carlo
-  mode, percentile bands instead (p10–p90 outer, p25–p75 inner, median line).
-- **Derived pane** — `~` curves overlaid (hidden entirely when the model
-  derives nothing); per-series bands in Monte Carlo mode.
+One chart pane with two **tabs** — both share the x-axis, the playhead, and
+scrubbing; the legend row below belongs to whichever tab is active:
+
+- **Stocks tab** — stacked areas (or lines, per the toolbar's **stocks**
+  select) over the horizon; in Monte Carlo mode, percentile bands instead
+  (p10–p90 outer, p25–p75 inner, median line).
+- **Derived tab** — each `~` derivation as a curve, **each on its own
+  min/max scale** (curves that live on different units can't share a
+  y-axis; two curves visually crossing may have no relationship). Per-series
+  bands in Monte Carlo mode. The tab greys out while the model derives
+  nothing, and the pane hides entirely when the model has no derivations at
+  all — the values themselves are always in the Inspector.
 - **Trunk ghost** — on a branch, the trunk's continuation draws behind as
-  dashed lines; the **Δ pane** plots branch-minus-trunk per stock. Both only
-  render when branch and trunk share the tick scale (unit, convention, basis);
-  a re-ticked branch diffs in the CLI, where alignment is by moment.
+  dashed lines on both tabs; the **Δ pane** below plots branch-minus-trunk
+  per stock. Both only render when branch and trunk share the tick scale
+  (unit, convention, basis); a re-ticked branch diffs in the CLI, where
+  alignment is by moment.
 - **Legend** — click any swatch to hide/show that series (hidden names
   persist across runs while the series exists anywhere in the timeline).
 - **Inspector tab** — the current tick's full state: stocks, the deltas this

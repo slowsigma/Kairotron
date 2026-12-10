@@ -64,7 +64,7 @@ describe("share from a re-ticked branch", () => {
     await vi.waitFor(() => expect(el(dom, "#status").textContent).toMatch(/shared model loaded/));
 
     expect(el(dom, "#status").textContent).toBe("shared model loaded · 1 branch");
-    expect(el(dom, "#playhead-label").textContent).toContain("t=1 · year");
+    expect(el(dom, "#tab-body").textContent).toContain("t = 1 (year ticks)");
     expect(el(dom, "#branchbar").querySelector(".chip.active")?.textContent).toBe("main");
     expect(el(dom, "#branchbar").querySelectorAll(".chip")[1]?.textContent).toBe("b1@20×");
   });
