@@ -7,3 +7,5 @@ docs/.vitepress/dist/
 docs/.vitepress/cache/
 docs/.vitepress/.temp/
 *.tgz
+# Windows download-mark artifacts (e.g. "foo.ts:Zone.Identifier")
+*:Zone.Identifier
