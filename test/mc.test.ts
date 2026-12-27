@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 import { run, runPathRange } from "../src/core/fold.js";
 import { DEFAULT_MC_SEED, forkMonteCarlo, runPaths, type MonteCarloResult } from "../src/core/mc.js";
 import { pathSeed, Rng } from "../src/core/random.js";
-import { derived, flow, model, normal, pct, stochastic, uniform } from "../src/dsl/model.js";
+import {
+  bootstrap,
+  derived,
+  flow,
+  model,
+  normal,
+  pct,
+  stochastic,
+  studentT,
+  uniform,
+} from "../src/dsl/model.js";
 import {
   DEFAULT_PERCENTILES,
   formatPercentileCsv,
@@ -13,10 +23,14 @@ import {
 } from "../src/outputs/table.js";
 import retirementMc from "../examples/retirement-mc.js";
 import retirementMcCautious from "../examples/retirement-mc-cautious.js";
+import retirementMcFatTails from "../examples/retirement-mc-fat-tails.js";
+import retirementMcBootstrap from "../examples/retirement-mc-bootstrap.js";
 
 const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 const finals = (mc: MonteCarloResult): number[] =>
   mc.timelines.map((h) => h[h.length - 1]!.stocks.fund!);
+const finalsOf = (mc: MonteCarloResult): number[] =>
+  mc.timelines.map((h) => h[h.length - 1]!.derived.netWorth!);
 
 describe("seeded PRNG", () => {
   it("is reproducible per seed and distinct across seeds", () => {
@@ -74,7 +88,26 @@ describe("stochastic() validation", () => {
     expect(() => stochastic(42 as never, normal(pct(15, "year")))).toThrow(/rate base/);
     expect(() =>
       stochastic(pct(7, "year"), { kind: "cauchy", sd: pct(1, "year") } as never),
-    ).toThrow(/normal\(\.\.\.\) or uniform\(\.\.\.\)/);
+    ).toThrow(/normal\(\.\.\.\), uniform\(\.\.\.\), studentT\(\.\.\.\) or bootstrap\(\.\.\.\)/);
+  });
+
+  it("rejects bad studentT specs", () => {
+    expect(() => studentT(pct(15, "year"), 0)).toThrow(/degrees of freedom/);
+    expect(() => studentT(pct(15, "year"), -3)).toThrow(/degrees of freedom/);
+    expect(() => studentT(pct(15, "year"), NaN)).toThrow(/degrees of freedom/);
+    expect(() => studentT(0.15 as never, 4)).toThrow(/rate volatility/);
+    expect(() => studentT(pct(-1, "year"), 4)).toThrow(/non-negative/);
+    expect(() => studentT(pct(15, "year"), 4)).not.toThrow();
+  });
+
+  it("rejects bad bootstrap specs", () => {
+    expect(() => bootstrap([0.05], "year")).toThrow(/at least two observations/);
+    expect(() => bootstrap([0.05, NaN], "year")).toThrow(/finite/);
+    expect(() => bootstrap([0.05, 0.1], "fortnight" as never)).toThrow(/unknown per-unit/);
+    expect(() => bootstrap([0.05, 0.1], "year", { block: 3 })).toThrow(/between 1 and the sample count/);
+    expect(() => bootstrap([0.05, 0.1], "year", { block: 0 })).toThrow(/between 1 and the sample count/);
+    expect(() => bootstrap([0.05, 0.1], "year", { block: 1.5 })).toThrow(/between 1 and the sample count/);
+    expect(() => bootstrap([0.05, 0.1, 0.2], "year", { block: 3 })).not.toThrow();
   });
 });
 
@@ -225,6 +258,185 @@ describe("Monte Carlo statistics (seeded, so tolerances are stable)", () => {
     const p50 = summarizeMonteCarlo(mc).rows[100]!.stocks.fund!.p50!;
     expect(p50).toBeGreaterThan(0.75);
     expect(p50).toBeLessThan(0.95); // ~e^(100·E[ln(1+u)]) ≈ 0.843
+  });
+});
+
+describe("studentT distribution", () => {
+  // Per-tick draws read straight off the t=1 delta of a fund of 1.
+  const singleTickDraws = (dist: ReturnType<typeof studentT>, paths: number, seed: number): number[] => {
+    const m = model({
+      horizon: { start: 0, end: 1, unit: "year" },
+      constants: { g: stochastic(pct(0, "year"), dist) },
+      stocks: { fund: 1 },
+      rules: [flow("fund", (c) => c.perTick("g"), "g")],
+    });
+    return runPaths(m, { paths, seed }).timelines.map(
+      (h) => h[1]!.deltas.find((d) => d.stock === "fund")!.amount,
+    );
+  };
+
+  it("Rng.studentT is centred, has variance df/(df-2), and fat tails", () => {
+    const r = new Rng(101);
+    const df = 5;
+    const xs = Array.from({ length: 40000 }, () => r.studentT(df));
+    expect(Math.abs(mean(xs))).toBeLessThan(0.03);
+    const sd = Math.sqrt(mean(xs.map((x) => x * x)));
+    expect(sd).toBeGreaterThan(1.15);
+    expect(sd).toBeLessThan(1.45); // theoretical sqrt(5/3) ≈ 1.291
+    // Standard normal p10 is -1.282; t5 sits noticeably lower.
+    const p10 = percentile([...xs].sort((a, b) => a - b), 10);
+    expect(p10).toBeLessThan(-1.35);
+    expect(p10).toBeGreaterThan(-1.65); // theoretical ≈ -1.476
+    expect(() => new Rng(1).studentT(0)).toThrow(/degrees of freedom/);
+  });
+
+  it("the stated volatility is the true standard deviation for df > 2", () => {
+    const draws = singleTickDraws(studentT(pct(20, "year"), 6), 50000, 77);
+    expect(Math.abs(mean(draws))).toBeLessThan(0.01); // centred on the base
+    const sd = Math.sqrt(mean(draws.map((x) => x * x)));
+    expect(Math.abs(sd - 0.2) / 0.2).toBeLessThan(0.05); // standardized, not scaled
+  });
+
+  it("at equal stated volatility it puts more mass in the far tails than normal", () => {
+    const tDraws = singleTickDraws(studentT(pct(20, "year"), 6), 50000, 5);
+    const n = new Rng(5);
+    const nDraws = Array.from({ length: 50000 }, () => 0.2 * n.normal());
+    const asc = (xs: readonly number[]): number[] => [...xs].sort((a, b) => a - b);
+    // Leptokurtic means p10/p90 sit *closer in* at equal sd; the fatness shows
+    // beyond ~2 sigma: standardized t6 has p1 = -2.57 sd vs the normal -2.33.
+    expect(percentile(asc(tDraws), 1)).toBeLessThan(percentile(asc(nDraws), 1));
+    expect(percentile(asc(tDraws), 99)).toBeGreaterThan(percentile(asc(nDraws), 99));
+    // …and as a count: well beyond 2.5 sigma, t6 draws should outnumber normals.
+    const beyond = (xs: readonly number[]): number =>
+      xs.reduce((a, x) => a + (Math.abs(x) > 0.5 ? 1 : 0), 0);
+    // t6 draws beyond 2.5 sd outnumber normal ~1.9:1 in theory (1.9% vs 1.24%).
+    expect(beyond(tDraws)).toBeGreaterThan(1.4 * beyond(nDraws));
+  });
+
+  it("is tick-unit invariant, like normal (sqrt-time scaling of the true sd)", () => {
+    const maker = (unit: "year" | "month", ticks: number) =>
+      model({
+        horizon: { start: 0, end: ticks, unit },
+        constants: { growth: stochastic(pct(0, "year"), studentT(pct(20, "year"), 6)) },
+        stocks: { fund: 1000 },
+        rules: [flow("fund", (c) => c.stocks.fund * c.perTick("growth"), "growth")],
+      });
+    const rel2 = (f: readonly number[]): number => mean(f.map((x) => x * x)) / mean(f) ** 2;
+    // Same target as the normal mean-0/sd-20% test — the standardization makes
+    // the compounded second moment depend only on the true sd: 1.04^10.
+    const yearly = rel2(finals(runPaths(maker("year", 10), { paths: 5000, seed: 9 })));
+    const monthly = rel2(finals(runPaths(maker("month", 120), { paths: 5000, seed: 9 })));
+    expect(Math.abs(yearly - 1.4802) / 1.4802).toBeLessThan(0.12);
+    expect(Math.abs(monthly - yearly) / yearly).toBeLessThan(0.12);
+  });
+
+  it("reads the base rate in a deterministic run", () => {
+    const noisey = model({
+      horizon: { start: 0, end: 24, unit: "month" },
+      constants: {
+        growth: stochastic(pct(7, "year"), studentT(pct(40, "year"), 4)),
+        hist: stochastic(pct(7, "year"), bootstrap([0.02, 0.11, -0.37, 0.19, -0.05], "year")),
+      },
+      stocks: { fund: 1000 },
+      rules: [flow("fund", (c) => c.stocks.fund * c.perTick("growth"), "growth")],
+    });
+    const plain = model({
+      horizon: { start: 0, end: 24, unit: "month" },
+      constants: { growth: pct(7, "year"), hist: pct(7, "year") },
+      stocks: { fund: 1000 },
+      rules: [flow("fund", (c) => c.stocks.fund * c.perTick("growth"), "growth")],
+    });
+    expect(run(noisey).map((s) => s.stocks.fund)).toEqual(run(plain).map((s) => s.stocks.fund));
+  });
+});
+
+describe("bootstrap distribution", () => {
+  const SAMPLES = [0.01, 0.2, -0.3, 0.09, -0.04]; // mean -0.008
+  const deviations = (x: number): number => x - mean(SAMPLES);
+
+  it("draws replay the historical deviations around the base rate", () => {
+    const m = model({
+      horizon: { start: 0, end: 1, unit: "year" },
+      constants: { g: stochastic(pct(5, "year"), bootstrap(SAMPLES, "year")) },
+      stocks: { fund: 1 },
+      rules: [flow("fund", (c) => c.perTick("g"), "g")],
+    });
+    const draws = runPaths(m, { paths: 2000, seed: 31 }).timelines.map(
+      (h) => h[1]!.deltas.find((d) => d.stock === "fund")!.amount,
+    );
+    const possible = SAMPLES.map((x) => 0.05 + deviations(x));
+    const counts = new Map<string, number>();
+    for (const d of draws) counts.set(d.toFixed(12), (counts.get(d.toFixed(12)) ?? 0) + 1);
+    // Every historical value appears, nothing else does, and the empirical
+    // shape is the uniform resampling of five points: ~400 each at 2000
+    // paths, well inside a 3-sigma multinomial band (±54).
+    expect(counts.size).toBe(5);
+    for (const p of possible) expect(counts.has(p.toFixed(12))).toBe(true);
+    for (const c of counts.values()) {
+      expect(c).toBeGreaterThan(340);
+      expect(c).toBeLessThan(460);
+    }
+  });
+
+  it("block > 1 serves consecutive cyclic runs of the history", () => {
+    const m = model({
+      horizon: { start: 0, end: 8, unit: "year" },
+      constants: {
+        g: stochastic(pct(5, "year"), bootstrap([0.01, 0.02, 0.03, 0.04], "year", { block: 4 })),
+      },
+      stocks: { obs: 0 },
+      rules: [flow("obs", (c) => c.perTick("g"), "g")],
+    });
+    // drawTick fires once per snapshot (t=0..8); the t=0 draw takes a slot too.
+    const draws = runPaths(m, { paths: 60, seed: 77 }).timelines.map((h) =>
+      h.slice(1).map((s) => s.deltas.find((d) => d.stock === "obs")!.amount),
+    );
+    const devSet = [0.01, 0.02, 0.03, 0.04].map((x) => 0.05 + (x - 0.025));
+    for (const path of draws) {
+      // Draws 4..7 (the second full block) must be one cyclic run of the four
+      // observations: consecutive steps advance by +0.01, except the wrap.
+      const block = path.slice(3, 7);
+      expect([...block].sort((a, b) => a - b).map((x) => x.toFixed(12))).toEqual(
+        [...devSet].sort((a, b) => a - b).map((x) => x.toFixed(12)),
+      );
+      for (let i = 0; i < 3; i++) {
+        const step = block[i + 1]! - block[i]!;
+        expect(Math.abs(step - 0.01) < 1e-12 || Math.abs(step + 0.03) < 1e-12).toBe(true);
+      }
+    }
+  });
+
+  it("is tick-unit invariant (sqrt-time scaling of the historical spread)", () => {
+    // Two observations, ±0.1 around their mean: per-year variance 0.01.
+    const maker = (unit: "year" | "month", ticks: number) =>
+      model({
+        horizon: { start: 0, end: ticks, unit },
+        constants: { g: stochastic(pct(0, "year"), bootstrap([0.1, 0.3], "year")) },
+        stocks: { fund: 1 },
+        rules: [flow("fund", (c) => c.stocks.fund * c.perTick("g"), "g")],
+      });
+    const rel2 = (f: readonly number[]): number => mean(f.map((x) => x * x)) / mean(f) ** 2;
+    // E[(1+r)^2] per year = 1 + 0.01 → 1.01^10 ≈ 1.1046 on any grid.
+    const yearly = rel2(finals(runPaths(maker("year", 10), { paths: 10000, seed: 21 })));
+    const monthly = rel2(finals(runPaths(maker("month", 120), { paths: 10000, seed: 21 })));
+    expect(Math.abs(yearly - 1.1046) / 1.1046).toBeLessThan(0.12);
+    expect(Math.abs(monthly - yearly) / yearly).toBeLessThan(0.12);
+  });
+
+  it("same-world forks replay bootstrap block queues exactly", () => {
+    const m = model({
+      horizon: { start: 0, end: 10, unit: "year" },
+      constants: {
+        g: stochastic(pct(5, "year"), bootstrap([0.02, 0.12, -0.28, 0.07], "year", { block: 2 })),
+      },
+      stocks: { fund: 100 },
+      rules: [flow("fund", (c) => c.stocks.fund * c.perTick("g"), "g")],
+    });
+    const mc = runPaths(m, { paths: 8, seed: 3 });
+    const branch = forkMonteCarlo(mc, 6, m, {});
+    for (let p = 0; p < 8; p++) {
+      expect(branch.timelines[p]![10]!.stocks.fund).toBe(mc.timelines[p]![10]!.stocks.fund);
+    }
   });
 });
 
@@ -421,5 +633,57 @@ describe("retirement Monte Carlo exemplar", () => {
     expect(branchS.p50).toBeLessThan(trunkS.p50); // risk, not free
     const width = (s: Record<string, number>) => s.p90! - s.p10!;
     expect(width(branchS)).toBeLessThan(width(trunkS) / 2);
+  });
+});
+
+describe("fat-tail and bootstrap exemplars (studentT / bootstrap)", () => {
+  it("both deterministic folds equal the normal-returns expected-value path", () => {
+    const det = run(retirementMc).map((s) => s.derived.netWorth);
+    expect(run(retirementMcFatTails).map((s) => s.derived.netWorth)).toEqual(det);
+    expect(run(retirementMcBootstrap).map((s) => s.derived.netWorth)).toEqual(det);
+  });
+
+  // The monthly growth rate of a path: the "growth" delta divided by the
+  // balance it compounded — the start-of-tick preTax plus this tick's
+  // contribution, which fires first (rules apply cumulatively within a tick).
+  const monthlyRates = (mc: MonteCarloResult): number[] =>
+    mc.timelines.flatMap((h) =>
+      h.slice(1).map((s, i) => {
+        const d = s.deltas.find((x) => x.rule.startsWith("growth"))!;
+        const contrib = s.deltas.find((x) => x.rule === "monthly contribution")!.amount;
+        return d.amount / (h[i]!.stocks.preTax! + contrib);
+      }),
+    );
+
+  it("Student-t growth puts ~2x the monthly shocks beyond 2.5σ, at equal vol", () => {
+    const nRates = monthlyRates(runPaths(retirementMc, { paths: 500, seed: 17 }));
+    const tRates = monthlyRates(runPaths(retirementMcFatTails, { paths: 500, seed: 17 }));
+    const sd = (xs: readonly number[]): number => {
+      const m = mean(xs);
+      return Math.sqrt(mean(xs.map((x) => (x - m) ** 2)));
+    };
+    // Hoist the moments: recomputing mean/sd per element would be O(n²) at
+    // 120k shocks.
+    const beyond = (xs: readonly number[], k: number): number => {
+      const m = mean(xs);
+      const s = sd(xs);
+      return xs.reduce((a, x) => a + (Math.abs(x - m) > k * s ? 1 : 0), 0);
+    };
+    // Same stated 15%/yr vol ⇒ same monthly σ; t6 theory: 1.9% vs 1.24% of
+    // draws beyond 2.5σ. Compounded wealth percentiles wash this out (240
+    // shocks per path → CLT), but the shock stream itself stays fat-tailed.
+    expect(sd(tRates)).toBeCloseTo(sd(nRates), 2);
+    expect(beyond(tRates, 2.5)).toBeGreaterThan(1.4 * beyond(nRates, 2.5));
+    expect(beyond(tRates, 3)).toBeGreaterThan(beyond(nRates, 3));
+  });
+
+  it("bootstrap growth replays exactly the 12 historical deviations, reproducibly", () => {
+    const mc = runPaths(retirementMcBootstrap, { paths: 300, seed: 23 });
+    const again = runPaths(retirementMcBootstrap, { paths: 300, seed: 23 });
+    expect(finalsOf(mc)).toEqual(finalsOf(again));
+    // Every draw is the monthly base plus one of twelve sqrt-scaled sample
+    // deviations — so the shock stream takes exactly twelve distinct values.
+    const rates = new Set(monthlyRates(mc).map((r) => r.toFixed(12)));
+    expect(rates.size).toBe(12);
   });
 });

@@ -58,9 +58,27 @@ export interface Rate {
 // by the same sqrt-time factor, so uniform spread is also tick-invariant. A
 // deterministic run (no seed) reads the expected value: the base rate, or the
 // midpoint for a uniform.
+// "studentT" is fat-tailed additive noise around the base, like "normal" but
+// drawn from a Student-t with `df` degrees of freedom. The stated volatility
+// is the draw's true standard deviation when df > 2 (the t's scale is folded
+// by sqrt((df-2)/df)); at df <= 2 the variance is infinite and the stated
+// value is the scale parameter. Same sqrt-time scaling either way.
+// "bootstrap" resamples per-unit historical observations: each tick (or, with
+// block > 1, each tick inside a drawn moving block) takes one sample's
+// deviation from the series mean, sqrt-time-scaled like a volatility, and
+// adds it to the base rate — the shape comes from history, the center from
+// the base. block > 1 draws consecutive runs (wrapped) to preserve serial
+// dependence such as volatility clustering.
 export type DistSpec =
   | { readonly kind: "normal"; readonly sd: Rate }
-  | { readonly kind: "uniform"; readonly low: Rate; readonly high: Rate };
+  | { readonly kind: "uniform"; readonly low: Rate; readonly high: Rate }
+  | { readonly kind: "studentT"; readonly sd: Rate; readonly df: number }
+  | {
+      readonly kind: "bootstrap";
+      readonly samples: readonly number[];
+      readonly perUnit: TickUnit;
+      readonly block: number;
+    };
 
 export interface StochasticValue {
   readonly kind: "stochastic";

@@ -310,21 +310,57 @@ function fold(
   // outcomes, so a fork can replay the prefix and continue the same world.
   // Without an rng (the deterministic default) readers see the expected
   // value: the base rate for a normal, the band midpoint for a uniform.
+  // Bootstrap block queues live in this closure: their consumption is a
+  // deterministic function of the drawTick call sequence, so a fork replay
+  // rebuilds identical blocks.
   let tickRates: Record<string, number> | undefined;
+  const bootstrapState: Record<string, { mean: number; queue: number[] }> = Object.create(null);
+  const nextBootstrapDeviation = (
+    name: string,
+    dist: { readonly samples: readonly number[]; readonly block: number },
+  ): number => {
+    let bs = bootstrapState[name];
+    if (!bs) {
+      const mean = dist.samples.reduce((a, b) => a + b, 0) / dist.samples.length;
+      bs = { mean, queue: [] };
+      bootstrapState[name] = bs;
+    }
+    if (bs.queue.length === 0) {
+      const start = Math.floor(rng!.uniform() * dist.samples.length);
+      for (let i = 0; i < dist.block; i++) {
+        bs.queue.push(dist.samples[(start + i) % dist.samples.length]! - bs.mean);
+      }
+    }
+    return bs.queue.shift()!;
+  };
   const drawTick = (): void => {
     if (!rng) return;
     const out: Record<string, number> = Object.create(null);
     for (const name of Object.keys(stochasticConstants)) {
       const st = stochasticConstants[name]!;
       const mean = normalizeRate(st.base.value, st.base.perUnit, horizon.unit, convention);
-      if (st.dist.kind === "normal") {
+      if (st.dist.kind === "normal" || st.dist.kind === "studentT") {
         const sigmaTick = normalizeVolatility(
           st.dist.sd.value,
           st.dist.sd.perUnit,
           horizon.unit,
           convention,
         );
-        out[name] = mean + sigmaTick * rng.normal();
+        if (st.dist.kind === "studentT") {
+          // Standardize so the stated volatility is the draw's true standard
+          // deviation whenever it exists (df > 2); below that the variance is
+          // infinite and the stated value is the t's scale parameter.
+          const df = st.dist.df;
+          const scale = df > 2 ? sigmaTick * Math.sqrt((df - 2) / df) : sigmaTick;
+          out[name] = mean + scale * rng.studentT(df);
+        } else {
+          out[name] = mean + sigmaTick * rng.normal();
+        }
+      } else if (st.dist.kind === "bootstrap") {
+        // Centered on the base rate, like normal noise; the historical
+        // deviations are a per-unit spread, sqrt-time-scaled like sigma.
+        const dev = nextBootstrapDeviation(name, st.dist);
+        out[name] = mean + normalizeVolatility(dev, st.dist.perUnit, horizon.unit, convention);
       } else {
         // The band is a per-unit volatility: keep its midpoint (the
         // expected per-tick rate) and scale its width by sqrt-time, exactly
@@ -352,14 +388,16 @@ function fold(
     const st = stochasticConstants[name];
     if (!st) throw new Error(`no rate constant named '${name}'`);
     if (tickRates && Object.hasOwn(tickRates, name)) return tickRates[name]!;
-    if (st.dist.kind === "normal") {
-      return normalizeRate(st.base.value, st.base.perUnit, horizon.unit, convention);
+    // The expected value per kind: normal/studentT/bootstrap noise is centered
+    // on the base rate; a uniform reads its band midpoint.
+    if (st.dist.kind === "uniform") {
+      return (
+        (normalizeRate(st.dist.low.value, st.dist.low.perUnit, horizon.unit, convention) +
+          normalizeRate(st.dist.high.value, st.dist.high.perUnit, horizon.unit, convention)) /
+        2
+      );
     }
-    return (
-      (normalizeRate(st.dist.low.value, st.dist.low.perUnit, horizon.unit, convention) +
-        normalizeRate(st.dist.high.value, st.dist.high.perUnit, horizon.unit, convention)) /
-      2
-    );
+    return normalizeRate(st.base.value, st.base.perUnit, horizon.unit, convention);
   };
 
   // The calendar overlay read-side: a bound c.when(t) / c.date(t) for the

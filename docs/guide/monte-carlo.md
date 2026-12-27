@@ -23,6 +23,29 @@ constants: {
 - `uniform(low, high)` — a per-unit band; the midpoint is the expected rate
   and each tick draws uniformly inside the (tick-scaled) band. Bounds must
   share one `perUnit`.
+- `studentT(sd, df)` — like `normal`, but drawn from a Student-t with `df`
+  degrees of freedom: crashes become ordinary draws instead of 5σ curiosities.
+  The stated `sd` is the draw's true standard deviation when `df > 2` (the
+  usual modeling range is `df` 3–6); at `df ≤ 2` the variance is infinite and
+  `sd` acts as the t's scale parameter. Equal-variance t noise sits *closer*
+  to the mean at p10/p90 than normal and much fatter beyond ~2σ — check
+  p1/p99, not p10.
+- `bootstrap(samples, perUnit, { block? })` — resamples per-unit historical
+  observations instead of assuming a shape: each draw adds one sample's
+  deviation from the series mean to the base rate. `block > 1` draws
+  consecutive moving blocks (wrapping at the series end), so serial
+  dependence — crashes following crashes, volatility clustering — survives
+  resampling.
+
+```ts
+constants: {
+  // fat-tailed market growth: 15%/yr true sd, df=4 crashes are routine
+  growth: stochastic(pct(7, "year"), studentT(pct(15, "year"), 4)),
+  // replay an observed series instead of assuming a shape, in 5-observation blocks
+  hist: stochastic(pct(7, "year"),
+    bootstrap([0.11, -0.37, -0.05, 0.25, 0.16, -0.09, 0.18, 0.23, -0.15, 0.27], "year", { block: 5 })),
+}
+```
 
 **Volatility is scaled by `√(tick/perUnit)`, not linearly.** A 15%/year σ is
 15/√12 % per monthly tick — independent per-tick shocks then produce the same

@@ -199,6 +199,54 @@ export function uniform(low: Rate, high: Rate): DistSpec {
   return { kind: "uniform", low, high };
 }
 
+// Fat-tailed noise: like normal(sd) but drawn from a Student-t with `df`
+// degrees of freedom, so market crashes are ordinary draws instead of
+// 5-sigma curiosities. The stated volatility is the true standard deviation
+// when df > 2 (the usual modeling range is df 3-6); at df <= 2 the variance
+// is infinite and the stated value acts as the t's scale parameter.
+export function studentT(sd: Rate, df: number): DistSpec {
+  if (!isRateValue(sd)) {
+    throw new Error(`studentT() requires a rate volatility, e.g. studentT(pct(15, "year"), 4) (got ${JSON.stringify(sd)})`);
+  }
+  if (!Number.isFinite(sd.value) || sd.value < 0) {
+    throw new Error(`studentT() volatility must be a finite non-negative rate (got ${sd.value})`);
+  }
+  if (!Number.isFinite(df) || df <= 0) {
+    throw new Error(`studentT() degrees of freedom must be a finite positive number (got ${df})`);
+  }
+  return { kind: "studentT", sd, df };
+}
+
+// Historical bootstrap: resample a series of per-unit observations (plain
+// rate numbers, e.g. annual returns) around the stochastic base. Each draw
+// takes one observation's deviation from the series mean, sqrt-time-scaled
+// to the tick like a volatility — tails, skew and all, without assuming any
+// parametric shape. block > 1 draws moving blocks of consecutive observations
+// (wrapping at the series end) so serial dependence — crashes following
+// crashes — survives resampling.
+export function bootstrap(
+  samples: readonly number[],
+  perUnit: TickUnit,
+  opts: { readonly block?: number } = {},
+): DistSpec {
+  const block = opts.block ?? 1;
+  if (!Array.isArray(samples) || samples.length < 2) {
+    throw new Error(`bootstrap() requires at least two observations, e.g. bootstrap([0.11, -0.37, 0.04], "year") (got ${JSON.stringify(samples)})`);
+  }
+  if (samples.some((x) => !Number.isFinite(x))) {
+    throw new Error(`bootstrap() observations must all be finite (got ${JSON.stringify(samples)})`);
+  }
+  if (!isTickUnit(perUnit)) {
+    throw new Error(`bootstrap() unknown per-unit '${perUnit}' (expected one of: ${TICK_UNITS.join(", ")})`);
+  }
+  if (!Number.isInteger(block) || block < 1 || block > samples.length) {
+    throw new Error(`bootstrap() block must be a whole number between 1 and the sample count (${samples.length}) (got ${block})`);
+  }
+  return { kind: "bootstrap", samples: Object.freeze([...samples]), perUnit, block };
+}
+
+const DIST_KINDS: ReadonlySet<string> = new Set(["normal", "uniform", "studentT", "bootstrap"]);
+
 export function stochastic(base: Rate, dist: DistSpec): StochasticValue {
   if (!isRateValue(base)) {
     throw new Error(`stochastic() requires a rate base, e.g. stochastic(pct(7, "year"), normal(pct(15, "year")))`);
@@ -206,8 +254,10 @@ export function stochastic(base: Rate, dist: DistSpec): StochasticValue {
   if (!Number.isFinite(base.value)) {
     throw new Error(`stochastic() base rate must be finite (got ${base.value})`);
   }
-  if (!dist || (dist.kind !== "normal" && dist.kind !== "uniform")) {
-    throw new Error(`stochastic() dist must be normal(...) or uniform(...) (got ${JSON.stringify(dist)})`);
+  if (!dist || !DIST_KINDS.has((dist as DistSpec).kind)) {
+    throw new Error(
+      `stochastic() dist must be normal(...), uniform(...), studentT(...) or bootstrap(...) (got ${JSON.stringify(dist)})`,
+    );
   }
   return { kind: "stochastic", base, dist };
 }

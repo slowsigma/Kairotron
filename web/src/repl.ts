@@ -2,6 +2,7 @@ import type { DayCount, Horizon, Model, SourceLocation, TickUnit } from "../../s
 import { DEFAULT_DAY_COUNT, isDayCount, isTickUnit, retickHorizon } from "../../src/core/units.js";
 import {
   between,
+  bootstrap,
   date,
   derived,
   every,
@@ -14,6 +15,7 @@ import {
   pct,
   rate,
   stochastic,
+  studentT,
   transfer,
   uniform,
   unless,
@@ -23,7 +25,7 @@ import { mini as miniSugar, miniDerived as miniSugarDerived } from "../../src/ds
 
 const DSL = {
   model, flow, transfer, rate, pct, when, unless, every, once, between,
-  lagged, laggedDelta, derived, date, stochastic, normal, uniform,
+  lagged, laggedDelta, derived, date, stochastic, normal, uniform, studentT, bootstrap,
   mini: miniSugar, miniDerived: miniSugarDerived,
 };
 

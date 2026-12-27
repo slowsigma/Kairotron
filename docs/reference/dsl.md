@@ -15,7 +15,7 @@ see the [mini-notation reference](/reference/mini-notation).
 | `horizon: { start, end, unit, convention?, basis? }` | Finite tick range + optional day-count & calendar anchor |
 | `date("YYYY-MM-DD")` | UTC civil timestamp for `horizon.basis` |
 | `rate(v, unit)` / `pct(p, unit)` | Rate constant carrying its per-unit (`pct(7, "year")`) |
-| `stochastic(base, dist)` | Rate constant that is a random sequence (`normal` / `uniform`) |
+| `stochastic(base, dist)` | Rate constant that is a random sequence (`normal` / `uniform` / `studentT` / `bootstrap`) |
 | `flow(stock, amount, label)` | Delta added to one stock each tick |
 | `transfer(from, to, amount, label)` | Amount moved between stocks (two deltas) |
 | `when(guard, rule)` / `unless(guard, rule)` | Gating |
@@ -116,12 +116,14 @@ reading it through the same `c.perTick(name)`:
 - seeded Monte Carlo run: a per-tick draw, scaled to the tick by
   `√(tick/perUnit)` so tick granularity never changes the outcome spread.
 
-### `normal(sd)` and `uniform(low, high)`
+### `normal(sd)`, `uniform(low, high)`, `studentT(sd, df)`, `bootstrap(samples, perUnit, opts?)`
 
 ```ts
 constants: {
   growth: stochastic(pct(7, "year"), normal(pct(15, "year"))), // additive N(0, σ²) per tick
   yieldLo:  stochastic(pct(5, "year"), uniform(pct(2, "year"), pct(9, "year"))), // band around the midpoint
+  fat:      stochastic(pct(7, "year"), studentT(pct(15, "year"), 4)), // fat-tailed noise, df = 4
+  hist:     stochastic(pct(7, "year"), bootstrap([0.11, -0.37, 0.25], "year", { block: 2 })), // resampled history
 }
 ```
 
@@ -130,6 +132,17 @@ constants: {
 `uniform(low, high)` — i.i.d. per-tick draw in a per-unit band; the midpoint
 is the expected rate and the half-width scales like a σ. Bounds must be rates
 sharing one `perUnit`, with `low.value ≤ high.value`.
+`studentT(sd, df)` — fat-tailed additive noise, like `normal` but drawn from
+a Student-t with `df` degrees of freedom (`df > 0`). For `df > 2` the stated
+volatility is the draw's true standard deviation (the t's scale is folded by
+`√((df−2)/df)`); at `df ≤ 2` the variance is infinite and the stated value is
+the scale parameter. Same `sqrt`-time scaling as `normal`.
+`bootstrap(samples, perUnit, opts?)` — per-unit historical observations
+(plain finite numbers, at least two). Each draw adds one sample's deviation
+from the series mean to the base, `sqrt`-time-scaled like a volatility.
+`opts.block` (whole number, `1 ≤ block ≤ samples.length`, default 1) draws
+moving blocks of consecutive observations with wraparound, preserving serial
+dependence in the resampled series.
 
 ## Rules
 

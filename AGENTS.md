@@ -68,9 +68,12 @@ Companion research: `docs/Concept-Search.md` (domain math),
    gating, civil tick↔date conversion with leap-true clamping, date column &
    calendar axes; basis survives re-ticks and forks) ✓ done
 8. Monte Carlo mode — stochastic rate sequences (`stochastic(pct(7,"year"),
-   normal(pct(15,"year")))` / `uniform(low,high)`), seeded reproducible paths
+   normal(pct(15,"year")))` / `uniform(low,high)` / `studentT(sd,df)` —
+   fat-tailed noise whose stated σ is the true sd for df>2 / `bootstrap(samples,
+   perUnit, {block})` — resampled historical deviations, moving blocks with
+   wraparound), seeded reproducible paths
    (`runPaths`, same seed = same paths), sqrt-time volatility scaling (tick
-   granularity doesn't change the spread, normal or uniform), same-world forks
+   granularity doesn't change the spread, any distribution), same-world forks
    (`forkMonteCarlo`: each branch path replays its trunk path's draws; the
    branch must keep the trunk's tick grid), percentile output
    (`summarizeMonteCarlo`, `·pXX` tables/CSV), worker pool + percentile bands

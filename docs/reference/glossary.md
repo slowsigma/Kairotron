@@ -79,8 +79,9 @@ parameter; branches replay as forks.
 **snapshot** — An immutable per-tick record: `t`, `unit`, `convention?`,
 `basis?`, `stocks`, `derived`, `deltas`. Frozen; shared freely.
 
-**stochastic (rate)** — A rate constant marked `stochastic(base, normal(sd))`
-or `uniform(low, high)` — a random sequence sampled only under a seeded
+**stochastic (rate)** — A rate constant marked `stochastic(base, dist)` with
+`dist` one of `normal(sd)`, `uniform(low, high)`, `studentT(sd, df)` or
+`bootstrap(samples, perUnit)` — a random sequence sampled only under a seeded
 Monte Carlo run; read unchanged via `c.perTick`. Noise scales with
 `√(tick/perUnit)`, so tick granularity doesn't move the distribution.
 

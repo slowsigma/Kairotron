@@ -313,7 +313,7 @@ Milestones from [`docs/plan.md`](docs/plan.md):
 - [x] Branches & what-if — fork from any snapshot (free, because states never mutate)
 - [x] Tick re-normalization — same model, new tick unit; day-count conventions
 - [x] Calendar overlay — basis + `date()`, civil date gating/display (`when(...)`, `c.date()`), date column & calendar axes
-- [x] Monte Carlo mode — random rate sequences (`stochastic`/`normal`/`uniform`), seeded paths on a worker pool, percentile bands over the timeline
+- [x] Monte Carlo mode — random rate sequences (`stochastic`/`normal`/`uniform`/`studentT`/`bootstrap`), seeded paths on a worker pool, percentile bands over the timeline
 - [x] Shareable model URLs (plan.md's "later") — session (model + horizon + MC + playhead + branches) in a compressed query parameter
 - [x] Saved scenario sets (plan.md's "later") — named model variants grouped into sets in localStorage, loadable from the toolbar
 - [x] Polished documentation — a VitePress docs set (concepts, tutorial, DSL/CLI/outputs references, guides, cookbook, troubleshooting) whose `ts run` examples are extracted, executed, and typechecked in CI
